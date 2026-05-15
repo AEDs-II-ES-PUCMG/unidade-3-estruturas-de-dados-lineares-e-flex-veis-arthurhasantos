@@ -151,7 +151,11 @@ public class Pedido implements Comparable<Pedido>{
     public int getIdPedido() {
     	return idPedido;
     }
-    
+
+    public int getFormaDePagamento() {
+    	return formaDePagamento;
+    }
+
     public int getQuantosProdutos() {
     	return quantProdutos;
     }

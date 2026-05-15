@@ -1,14 +1,25 @@
 import java.nio.charset.Charset;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
 
 public class App {
 
 	/** Nome do arquivo de dados. O arquivo deve estar localizado na raiz do projeto */
     static String nomeArquivoDados;
+
+    static final String NOME_ARQUIVO_PEDIDOS = "pedidos.txt";
+
+    /** Ajuste com seu primeiro e segundo nome antes de enviar (usado no teste da fila na inicialização). */
+    private static final String PRIMEIRO_NOME = "Arthur";
+
+    /** Ajuste com seu primeiro e segundo nome antes de enviar (usado no teste da fila na inicialização). */
+    private static final String SEGUNDO_NOME = "Santos";
     
     /** Scanner para leitura de dados do teclado */
     static Scanner teclado;
@@ -19,8 +30,8 @@ public class App {
     /** Quantidade de produtos cadastrados atualmente no vetor */
     static int quantosProdutos = 0;
 
-    /** Pilha de pedidos */
-    static Pilha<Pedido> pilhaPedidos = new Pilha<>();
+    /** Fila de pedidos finalizados aguardando processamento (FIFO: início = mais tempo na fila). */
+    static Fila<Pedido> filaPedidos = new Fila<>();
         
     static void limparTela() {
         System.out.print("\033[H\033[2J");
@@ -63,7 +74,7 @@ public class App {
         System.out.println("3 - Procurar por um produto, por nome");
         System.out.println("4 - Iniciar novo pedido");
         System.out.println("5 - Fechar pedido");
-        System.out.println("6 - Listar produtos dos pedidos mais recentes");
+        System.out.println("6 - Extrair lote de até K pedidos (FIFO — retira do início da fila)");
         System.out.println("0 - Sair");
         System.out.print("Digite sua opção: ");
         return Integer.parseInt(teclado.nextLine());
@@ -101,7 +112,9 @@ public class App {
     	} catch (IOException excecaoArquivo) {
     		produtosCadastrados = null;
     	} finally {
-    		arquivo.close();
+    		if (arquivo != null) {
+    			arquivo.close();
+    		}
     	}
     	
     	return produtosCadastrados;
@@ -203,17 +216,106 @@ public class App {
     }
     
     /**
-     * Finaliza um pedido, momento no qual ele deve ser armazenado em uma pilha de pedidos.
-     * @param pedido O pedido que deve ser finalizado.
+     * Finaliza um pedido, colocando-o ao final da fila flexível aguardando processamento.
+     * @param pedido pedido atual ou {@code null}
+     * @return {@code null} quando finalizado; o mesmo objeto se não houver o que gravar ou o pedido ficou incompleto
      */
-    public static void finalizarPedido(Pedido pedido) {
-    	
-    	// TODO
+    public static Pedido finalizarPedido(Pedido pedido) {
+
+    	if (pedido == null) {
+    		System.out.println("Não há pedido em andamento para finalizar.");
+    		return null;
+    	}
+
+    	if (pedido.getQuantosProdutos() == 0) {
+    		System.out.println("O pedido não possui produtos. Inclua itens antes de finalizar.");
+    		return pedido;
+    	}
+
+    	filaPedidos.enfileirar(pedido);
+    	System.out.println("Pedido finalizado e incluído no fim da fila de espera/processamento:");
+    	System.out.println(pedido);
+    	return null;
     }
-    
-    public static void listarProdutosPedidosRecentes() {
-    	
-    	// TODO
+
+    /**
+     * Tirada de lote usando {@link Fila#extrairLote(int)}: remove até {@code K} pedidos do início (FIFO).
+     */
+    public static void listarLotePedidosNaFila() {
+
+    	cabecalho();
+    	if (filaPedidos.vazia()) {
+    		System.out.println("A fila de pedidos está vazia.");
+    		return;
+    	}
+
+    	Integer k = lerOpcao("Informe K (quantos pedidos tirar da frente da fila neste lote): ", Integer.class);
+    	if (k == null || k <= 0) {
+    		System.out.println("Valor inválido para K.");
+    		return;
+    	}
+
+    	Fila<Pedido> lote = filaPedidos.extrairLote(k);
+    	int n = 0;
+    	while (!lote.vazia()) {
+    		System.out.println("--- Pedido retirado do lote " + (++n) + " ---");
+    		System.out.println(lote.desenfileirar());
+    		System.out.println();
+    	}
+
+    	System.out.println("Pedidos extraídos no lote: " + n + " (ordenados pela chegada original na fila).");
+    }
+
+    private static void executarTestePreliminarFilaNomes() {
+
+    	System.out.println("--- Tarefa 1: teste da Fila flexível (primeiro e segundo nome) ---");
+    	Fila<Character> fila = new Fila<>();
+    	String combinado = PRIMEIRO_NOME.trim() + " " + SEGUNDO_NOME.trim();
+
+    	for (int i = 0; i < combinado.length(); i++) {
+    		fila.enfileirar(combinado.charAt(i));
+    	}
+
+    	System.out.println("Caracteres enfileirados: \"" + combinado + "\"");
+
+    	Character alvoParaContagem = ' ';
+    	System.out.println("Ocorrências de espaço: " + fila.contarOcorrencias(alvoParaContagem));
+
+    	System.out.println("Ordem FIFO ao desenfileirar até esvaziar:");
+    	while (!fila.vazia()) {
+    		System.out.print(fila.desenfileirar());
+    	}
+    	System.out.println();
+    	System.out.println("--- Fim do teste preliminar ---\n");
+    }
+
+    static void gravarPedidosArquivo(String caminhoArquivo) {
+
+    	List<Pedido> ordenados = new ArrayList<>();
+    	while (!filaPedidos.vazia()) {
+    		ordenados.add(filaPedidos.desenfileirar());
+    	}
+
+    	try (PrintWriter gravador = new PrintWriter(new File(caminhoArquivo), Charset.forName("UTF-8"))) {
+    		gravador.println(ordenados.size());
+    		for (Pedido p : ordenados) {
+    			gravador.println(
+    					String.join("|",
+    							String.valueOf(p.getIdPedido()),
+    							p.getDataPedido().toString(),
+    							String.valueOf(p.getFormaDePagamento()),
+    							String.valueOf(p.getQuantosProdutos())));
+    			for (int i = 0; i < p.getQuantosProdutos(); i++) {
+    				gravador.println(p.getProdutos()[i].gerarDadosTexto());
+    			}
+    		}
+    	} catch (IOException e) {
+    		System.err.println("Não foi possível gravar os pedidos: " + e.getMessage());
+    	}
+
+    	for (Pedido pe : ordenados) {
+    		filaPedidos.enfileirar(pe);
+    	}
     }
     
 	public static void main(String[] args) {
@@ -222,7 +324,9 @@ public class App {
         
 		nomeArquivoDados = "produtos.txt";
         produtosCadastrados = lerProdutos(nomeArquivoDados);
-        
+
+        executarTestePreliminarFilaNomes();
+
         Pedido pedido = null;
         
         int opcao = -1;
@@ -234,12 +338,14 @@ public class App {
                 case 2 -> mostrarProduto(localizarProduto());
                 case 3 -> mostrarProduto(localizarProdutoDescricao());
                 case 4 -> pedido = iniciarPedido();
-                case 5 -> finalizarPedido(pedido);
-                case 6 -> listarProdutosPedidosRecentes();
+                case 5 -> pedido = finalizarPedido(pedido);
+                case 6 -> listarLotePedidosNaFila();
             }
             pausa();
-        }while(opcao != 0);       
+        } while (opcao != 0);
 
-        teclado.close();    
+        gravarPedidosArquivo(NOME_ARQUIVO_PEDIDOS);
+
+        teclado.close();
     }
 }

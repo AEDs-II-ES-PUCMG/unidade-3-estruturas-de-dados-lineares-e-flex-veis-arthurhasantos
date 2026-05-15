@@ -1,14 +1,27 @@
 import java.nio.charset.Charset;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Scanner;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintWriter;
 import java.lang.reflect.InvocationTargetException;
 
 public class App {
 
 	/** Nome do arquivo de dados. O arquivo deve estar localizado na raiz do projeto */
     static String nomeArquivoDados;
+
+    /** Arquivo texto com pedidos ao encerrar a aplicação (raiz do projeto). */
+    static final String NOME_ARQUIVO_PEDIDOS = "pedidos.txt";
+
+    /**
+     * Número de matrícula (apenas dígitos são considerados; cada dígito entra uma vez na ordem da string).
+     * Substitua pelo seu número antes de enviar o trabalho.
+     */
+    private static final String NUMERO_MATRICULA = "764616";
     
     /** Scanner para leitura de dados do teclado */
     static Scanner teclado;
@@ -21,6 +34,9 @@ public class App {
 
     /** Pilha de pedidos */
     static Pilha<Pedido> pilhaPedidos = new Pilha<>();
+
+    /** Pilha dos produtos mais recentemente incluídos em pedidos finalizados (topo = mais recente). */
+    static Pilha<Produto> pilhaProdutosRecentes = new Pilha<>();
         
     static void limparTela() {
         System.out.print("\033[H\033[2J");
@@ -101,7 +117,9 @@ public class App {
     	} catch (IOException excecaoArquivo) {
     		produtosCadastrados = null;
     	} finally {
-    		arquivo.close();
+    		if (arquivo != null) {
+    			arquivo.close();
+    		}
     	}
     	
     	return produtosCadastrados;
@@ -203,17 +221,138 @@ public class App {
     }
     
     /**
-     * Finaliza um pedido, momento no qual ele deve ser armazenado em uma pilha de pedidos.
-     * @param pedido O pedido que deve ser finalizado.
+     * Finaliza um pedido (empilha o pedido, registra produtos na pilha dos mais recentes e libera o pedido em andamento).
+     * @param pedido O pedido em andamento ou {@code null}
+     * @return {@code null} após finalizar com sucesso; o mesmo {@code pedido} se não houver o que finalizar ou o pedido estiver vazio de itens.
      */
-    public static void finalizarPedido(Pedido pedido) {
-    	
-    	// TODO
+    public static Pedido finalizarPedido(Pedido pedido) {
+
+    	if (pedido == null) {
+    		System.out.println("Não há pedido em andamento para finalizar.");
+    		return null;
+    	}
+
+    	if (pedido.getQuantosProdutos() == 0) {
+    		System.out.println("O pedido não possui produtos. Inclua itens antes de finalizar.");
+    		return pedido;
+    	}
+
+    	pilhaPedidos.empilhar(pedido);
+    	Produto[] itens = pedido.getProdutos();
+    	for (int i = 0; i < pedido.getQuantosProdutos(); i++) {
+    		pilhaProdutosRecentes.empilhar(itens[i]);
+    	}
+
+    	System.out.println("Pedido finalizado e armazenado.");
+    	System.out.println(pedido);
+    	return null;
     }
-    
+
     public static void listarProdutosPedidosRecentes() {
-    	
-    	// TODO
+
+    	cabecalho();
+    	if (pilhaProdutosRecentes.vazia()) {
+    		System.out.println("Ainda não há produtos em pedidos finalizados.");
+    		return;
+    	}
+
+    	Integer k = lerOpcao("Informe K (quantos produtos mais recentes deseja visualizar): ", Integer.class);
+    	if (k == null || k <= 0) {
+    		System.out.println("Valor inválido para K.");
+    		return;
+    	}
+
+    	try {
+    		Pilha<Produto> amostra = pilhaProdutosRecentes.subPilha(k);
+    		System.out.println("Produtos nos K mais recentes (do mais novo para o mais antigo nesta lista):");
+    		while (!amostra.vazia()) {
+    			System.out.println(amostra.desempilhar());
+    		}
+    	} catch (IllegalArgumentException ex) {
+    		System.out.println(ex.getMessage());
+    	}
+    }
+
+    /** Imprime elementos do topo ao fundo sem alterar o estado final da pilha. */
+    private static <E> void imprimirPilhaDoTopoAoFundo(Pilha<E> pilha) {
+
+    	Pilha<E> auxiliar = new Pilha<>();
+    	while (!pilha.vazia()) {
+    		E item = pilha.desempilhar();
+    		System.out.println(item);
+    		auxiliar.empilhar(item);
+    	}
+    	while (!auxiliar.vazia()) {
+    		pilha.empilhar(auxiliar.desempilhar());
+    	}
+    }
+
+    /**
+     * Tarefa 1: empilha dígitos distintos da matrícula, imprime e testa desempilhar.
+     */
+    static void executarTestePreliminarPilhaMatricula() {
+
+    	System.out.println("--- Tarefa 1: teste da Pilha flexível com dígitos da matrícula ---");
+    	Pilha<Integer> pilha = new Pilha<>();
+    	String somenteDigitos = NUMERO_MATRICULA.replaceAll("\\D", "");
+    	boolean[] digitosJaInseridos = new boolean[10];
+
+    	for (int i = 0; i < somenteDigitos.length(); i++) {
+    		char ch = somenteDigitos.charAt(i);
+    		if (!Character.isDigit(ch)) {
+    			continue;
+    		}
+    		int d = ch - '0';
+    		if (!digitosJaInseridos[d]) {
+    			digitosJaInseridos[d] = true;
+    			pilha.empilhar(d);
+    		}
+    	}
+
+    	if (pilha.vazia()) {
+    		System.out.println("Nenhum dígito foi obtido da constante NUMERO_MATRICULA. Ajuste em App.java.");
+    		return;
+    	}
+
+    	System.out.println("Conteúdo da pilha (do topo ao fundo), após empilhar os dígitos sem repetição:");
+    	imprimirPilhaDoTopoAoFundo(pilha);
+
+    	System.out.println("Teste de desempilhar até esvaziar:");
+    	while (!pilha.vazia()) {
+    		System.out.println("desempilhar() -> " + pilha.desempilhar());
+    	}
+    	System.out.println("--- Fim do teste preliminar da pilha ---\n");
+    }
+
+    /** Grava todos os pedidos da pilha em arquivo texto (formato próprio por linhas), preservando a pilha em memória. */
+    static void gravarPedidosArquivo(String caminhoArquivo) {
+
+    	List<Pedido> extracao = new ArrayList<>();
+    	while (!pilhaPedidos.vazia()) {
+    		extracao.add(pilhaPedidos.desempilhar());
+    	}
+    	Collections.reverse(extracao);
+
+    	try (PrintWriter gravador = new PrintWriter(new File(caminhoArquivo), Charset.forName("UTF-8"))) {
+    		gravador.println(extracao.size());
+    		for (Pedido p : extracao) {
+    			gravador.println(
+    					String.join("|",
+    							String.valueOf(p.getIdPedido()),
+    							p.getDataPedido().toString(),
+    							String.valueOf(p.getFormaDePagamento()),
+    							String.valueOf(p.getQuantosProdutos())));
+    			for (int i = 0; i < p.getQuantosProdutos(); i++) {
+    				gravador.println(p.getProdutos()[i].gerarDadosTexto());
+    			}
+    		}
+    	} catch (IOException e) {
+    		System.err.println("Não foi possível gravar os pedidos: " + e.getMessage());
+    	}
+
+    	for (Pedido p : extracao) {
+    		pilhaPedidos.empilhar(p);
+    	}
     }
     
 	public static void main(String[] args) {
@@ -222,6 +361,8 @@ public class App {
         
 		nomeArquivoDados = "produtos.txt";
         produtosCadastrados = lerProdutos(nomeArquivoDados);
+
+        executarTestePreliminarPilhaMatricula();
         
         Pedido pedido = null;
         
@@ -234,12 +375,14 @@ public class App {
                 case 2 -> mostrarProduto(localizarProduto());
                 case 3 -> mostrarProduto(localizarProdutoDescricao());
                 case 4 -> pedido = iniciarPedido();
-                case 5 -> finalizarPedido(pedido);
+                case 5 -> pedido = finalizarPedido(pedido);
                 case 6 -> listarProdutosPedidosRecentes();
             }
             pausa();
-        }while(opcao != 0);       
+        } while (opcao != 0);
 
-        teclado.close();    
+        gravarPedidosArquivo(NOME_ARQUIVO_PEDIDOS);
+
+        teclado.close();
     }
 }

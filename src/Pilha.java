@@ -1,3 +1,4 @@
+import java.util.ArrayList;
 import java.util.NoSuchElementException;
 
 public class Pilha<E> {
@@ -53,8 +54,30 @@ public class Pilha<E> {
 	 * @throws IllegalArgumentException se a pilha não contém numItens elementos.
 	 */
 	public Pilha<E> subPilha(int numItens) {
-		
-		// TODO
-		return null;
+
+		if (numItens <= 0) {
+			throw new IllegalArgumentException("O número de itens deve ser positivo.");
+		}
+
+		int disponiveis = 0;
+		for (Celula<E> c = topo; c != fundo; c = c.getProximo()) {
+			disponiveis++;
+		}
+		if (disponiveis < numItens) {
+			throw new IllegalArgumentException("A pilha não contém " + numItens + " elemento(s).");
+		}
+
+		ArrayList<E> doTopoAoFundo = new ArrayList<>(numItens);
+		Celula<E> atual = topo;
+		for (int i = 0; i < numItens; i++) {
+			doTopoAoFundo.add(atual.getItem());
+			atual = atual.getProximo();
+		}
+
+		Pilha<E> resultado = new Pilha<>();
+		for (int i = doTopoAoFundo.size() - 1; i >= 0; i--) {
+			resultado.empilhar(doTopoAoFundo.get(i));
+		}
+		return resultado;
 	}
 }
